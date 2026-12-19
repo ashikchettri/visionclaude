@@ -74,7 +74,7 @@ From the repository folder, run:
 ./start.sh
 ```
 
-It checks that everything is installed, shows the host and port for your phone, and notifies you when the server is up. Claude's replies are sent without asking; other actions follow your normal permission settings.
+It checks that everything is installed, shows the host and port for your phone, and notifies you when the server is up. Claude's replies and saved notes go through without asking; other actions follow your normal permission settings.
 
 <details>
 <summary>Use VisionClaude from a different project</summary>
@@ -125,6 +125,10 @@ Tap **Connect**. You should see a green status indicator — you're now talking 
 ### Step 5: Start Talking
 
 Point your camera at something and say *"What am I looking at?"* — Claude describes it. Say *"Email this to my team"* — Claude uses your email MCP tool. Every tool and skill in your Cowork session is available through voice.
+
+### Hands-free notes
+
+Look at something and say *"Remember this"* or *"Take a note: the blue one was $40"*. Claude saves a dated Markdown note, with the photo, in `~/Documents/VisionClaude Notes`. Notes are only ever added, never changed or deleted. Set `VISIONCLAUDE_NOTES_DIR` to use a different folder.
 
 ---
 

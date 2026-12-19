@@ -3,6 +3,7 @@
     "allow": [
       "mcp__visionclaude__reply",
       "mcp__visionclaude__edit_message",
+      "mcp__visionclaude__save_note",
       "Read(~/.claude/channels/visionclaude/inbox/**)"
     ]
   },
