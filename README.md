@@ -145,7 +145,7 @@ Photos sent to Claude are kept in `~/.claude/channels/visionclaude/inbox` and de
 ### Voice
 - **STT**: Apple Speech Recognition (on-device, privacy-first)
 - **TTS**: ElevenLabs Flash v2.5 with 10 selectable voices, or Apple TTS fallback
-- Tap-to-interrupt: stop Claude mid-sentence
+- Interrupt: say *"Stop"* or tap the mic button while Claude is speaking, then ask your next question (saying "Stop" works with the Apple voices)
 - Bluetooth mic routing for hands-free glasses operation
 - Configurable from the web dashboard or iOS app settings
 

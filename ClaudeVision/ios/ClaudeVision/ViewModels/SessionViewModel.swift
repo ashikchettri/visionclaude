@@ -285,6 +285,7 @@ class SessionViewModel: ObservableObject {
     // MARK: - Interrupt
 
     func interruptSpeaking() {
+        state = .idle  // so the end of speech doesn't also restart listening
         speechManager.stopSpeaking()
         print("[Session] Speaking interrupted by user — resuming listening")
         // Brief delay for audio session to settle after stopping playback
@@ -325,6 +326,15 @@ class SessionViewModel: ObservableObject {
         speechManager.onSpeechPause = { [weak self] text in
             Task { @MainActor in
                 await self?.handleUserSpeech(text)
+            }
+        }
+
+        speechManager.onStopWord = { [weak self] in
+            guard let self else { return }
+            if self.state == .speaking, self.isConnected {
+                self.interruptSpeaking()
+            } else {
+                self.speechManager.stopSpeaking()
             }
         }
 

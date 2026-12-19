@@ -119,6 +119,33 @@ class AudioDataPlayer: NSObject, AVAudioPlayerDelegate {
     }
 }
 
+// MARK: - Stop Word
+
+/// Decides whether the user said "stop" while Claude is speaking.
+/// The mic can also hear Claude, so a "stop" right after Claude says the word is ignored.
+struct StopWordDetector {
+    static let word = "stop"
+    private static let echoWindow: TimeInterval = 3
+    private var heardCount = 0
+    private var lastSpokenByClaude: TimeInterval = -.infinity
+
+    private static func count(in text: String) -> Int {
+        text.lowercased().split { !$0.isLetter }.filter { $0 == word }.count
+    }
+
+    /// Call with the text Claude is speaking at this moment.
+    mutating func claudeSpoke(_ text: String, at time: TimeInterval) {
+        if Self.count(in: text) > 0 { lastSpokenByClaude = time }
+    }
+
+    /// Call with the whole transcript so far. True when the user has newly said the word.
+    mutating func heard(_ transcript: String, at time: TimeInterval) -> Bool {
+        let count = Self.count(in: transcript)
+        defer { heardCount = count }  // also follows the recognizer when it starts a new transcript
+        return count > heardCount && time - lastSpokenByClaude > Self.echoWindow
+    }
+}
+
 // MARK: - Speech Manager
 
 @MainActor
@@ -146,6 +173,13 @@ class SpeechManager: NSObject, ObservableObject {
     private var pauseThreshold: TimeInterval = 1.5
     var onSpeechPause: ((String) -> Void)?
     var onSpeechFinished: (() -> Void)?
+
+    // Listening for "stop" while Claude speaks
+    var onStopWord: (() -> Void)?
+    private var stopWordDetector = StopWordDetector()
+    private var isDetectingStopWord = false
+    private var stopWordRestarts = 0
+    private var recognitionID = 0  // lets callbacks from a cancelled recognition be ignored
 
     override init() {
         super.init()
@@ -208,6 +242,25 @@ class SpeechManager: NSObject, ObservableObject {
             request.requiresOnDeviceRecognition = true
         }
 
+        try startRecognition(request) { [weak self] result, error in
+            guard let self else { return }
+            if let result {
+                self.transcribedText = result.bestTranscription.formattedString
+                self.resetSilenceTimer()
+                if result.isFinal { self.handleFinalResult() }
+            }
+            if error != nil { self.stopListening() }
+        }
+
+        isListening = true
+        transcribedText = ""
+    }
+
+    /// Feed the mic into a recognition request. The handler is skipped once the recognition is stopped.
+    private func startRecognition(
+        _ request: SFSpeechAudioBufferRecognitionRequest,
+        handler: @escaping @MainActor (SFSpeechRecognitionResult?, Error?) -> Void
+    ) throws {
         recognitionRequest = request
 
         let inputNode = audioEngine.inputNode
@@ -228,23 +281,61 @@ class SpeechManager: NSObject, ObservableObject {
         audioEngine.prepare()
         try audioEngine.start()
 
+        let id = recognitionID
         recognitionTask = speechRecognizer?.recognitionTask(with: request) { [weak self] result, error in
             Task { @MainActor in
-                guard let self else { return }
-                if let result {
-                    self.transcribedText = result.bestTranscription.formattedString
-                    self.resetSilenceTimer()
-                    if result.isFinal { self.handleFinalResult() }
-                }
-                if error != nil { self.stopListening() }
+                guard let self, self.recognitionID == id else { return }
+                handler(result, error)
             }
         }
+    }
 
-        isListening = true
-        transcribedText = ""
+    // MARK: - Stop word (while speaking)
+
+    private func startStopWordDetection() {
+        stopListening()
+        try? AudioSessionManager.shared.configureForVoiceChat()
+        audioEngine.reset()
+
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        request.contextualStrings = [StopWordDetector.word]
+        if speechRecognizer?.supportsOnDeviceRecognition == true {
+            request.requiresOnDeviceRecognition = true
+        }
+
+        do {
+            try startRecognition(request) { [weak self] result, error in
+                guard let self else { return }
+                if let text = result?.bestTranscription.formattedString,
+                   self.stopWordDetector.heard(text, at: ProcessInfo.processInfo.systemUptime) {
+                    print("[Speech] Stop word heard")
+                    self.endStopWordDetection()
+                    self.onStopWord?()
+                } else if error != nil || result?.isFinal == true {
+                    // Recognition can end early, e.g. after silence. Keep trying while Claude speaks.
+                    self.endStopWordDetection()
+                    guard self.isSpeaking, self.stopWordRestarts < 5 else { return }
+                    self.stopWordRestarts += 1
+                    self.startStopWordDetection()
+                }
+            }
+            isDetectingStopWord = true
+        } catch {
+            // Speaking still works; the on-screen button can interrupt it
+            stopListening()
+            print("[Speech] Can't listen for the stop word: \(error.localizedDescription)")
+        }
+    }
+
+    private func endStopWordDetection() {
+        guard isDetectingStopWord else { return }
+        stopListening()
     }
 
     func stopListening() {
+        recognitionID += 1
+        isDetectingStopWord = false
         silenceTimer?.invalidate()
         silenceTimer = nil
         audioEngine.stop()
@@ -290,6 +381,7 @@ class SpeechManager: NSObject, ObservableObject {
     }
 
     func stopSpeaking() {
+        endStopWordDetection()
         AudioDataPlayer.shared.stop()
         appleSynthesizer.stopSpeaking(at: .immediate)
         isSpeaking = false
@@ -347,6 +439,10 @@ class SpeechManager: NSObject, ObservableObject {
     }
 
     private func speakWithApple(_ text: String) {
+        stopWordDetector = StopWordDetector()
+        stopWordRestarts = 0
+        startStopWordDetection()
+
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = Self.bestAppleVoice() ?? AVSpeechSynthesisVoice(language: "en-US")
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
@@ -377,9 +473,16 @@ class SpeechManager: NSObject, ObservableObject {
 extension SpeechManager: AVSpeechSynthesizerDelegate {
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         Task { @MainActor in
+            self.endStopWordDetection()
             self.isSpeaking = false
             self.onSpeechFinished?()
         }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString characterRange: NSRange, utterance: AVSpeechUtterance) {
+        let spoken = (utterance.speechString as NSString).substring(with: characterRange)
+        let now = ProcessInfo.processInfo.systemUptime
+        Task { @MainActor in self.stopWordDetector.claudeSpoke(spoken, at: now) }
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
