@@ -348,16 +348,23 @@ class SpeechManager: NSObject, ObservableObject {
 
     private func speakWithApple(_ text: String) {
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
+        utterance.voice = Self.bestAppleVoice() ?? AVSpeechSynthesisVoice(language: "en-US")
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
-
-        if let premiumVoice = AVSpeechSynthesisVoice.speechVoices().first(where: {
-            $0.language == "en-US" && $0.quality == .enhanced
-        }) {
-            utterance.voice = premiumVoice
-        }
-
+        print("[Speech] Apple voice: \(utterance.voice?.name ?? "default")")
         appleSynthesizer.speak(utterance)
+    }
+
+    /// Best downloaded English voice (premium, then enhanced), or nil if only basic voices are installed.
+    /// Ties go to the phone's own region, then US English.
+    static func bestAppleVoice() -> AVSpeechSynthesisVoice? {
+        let region = AVSpeechSynthesisVoice.currentLanguageCode()
+        func rank(_ voice: AVSpeechSynthesisVoice) -> Int {
+            let quality = voice.quality == .premium ? 10 : 0
+            return quality + (voice.language == region ? 2 : voice.language == "en-US" ? 1 : 0)
+        }
+        return AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language.hasPrefix("en") && ($0.quality == .premium || $0.quality == .enhanced) }
+            .max { rank($0) < rank($1) }
     }
 
     func setPauseThreshold(_ threshold: TimeInterval) {

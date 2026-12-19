@@ -347,7 +347,7 @@ struct SettingsView: View {
                 .textCase(nil)
                 .font(.subheadline.weight(.semibold))
         } footer: {
-            Text("Choose between the iPhone camera or Meta Ray-Ban glasses for the video feed. Adjust capture rate and quality to balance performance.")
+            Text("Choose between the iPhone camera or your Meta glasses for the video feed. Adjust capture rate and quality to balance performance.")
         }
     }
 
@@ -433,7 +433,7 @@ struct SettingsView: View {
                 }
             }
         } header: {
-            Label("Meta Ray-Ban Glasses", systemImage: "eyeglasses")
+            Label("Meta Glasses", systemImage: "eyeglasses")
                 .textCase(nil)
                 .font(.subheadline.weight(.semibold))
         } footer: {
@@ -444,7 +444,7 @@ struct SettingsView: View {
                     Text("Registered but stream not active. Make sure glasses are powered on with hinges open, and Developer Mode is enabled.")
                 }
             } else {
-                Text("Pair your Meta Ray-Ban smart glasses to use their camera as a live video source.")
+                Text("Pair your Meta glasses to use their camera as a live video source.")
             }
         }
     }
@@ -470,7 +470,7 @@ struct SettingsView: View {
                 settingIcon("speaker.wave.3.fill", color: .green)
                 Text("TTS Provider")
                 Spacer()
-                Text(config.elevenLabsAPIKey.isEmpty ? "Apple (Basic)" : "ElevenLabs")
+                Text(ttsProviderName)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 10)
@@ -482,7 +482,16 @@ struct SettingsView: View {
                 .textCase(nil)
                 .font(.subheadline.weight(.semibold))
         } footer: {
-            Text("Controls how long VisionClaude waits after you stop speaking before sending your message. Lower values feel snappier.")
+            Text("Controls how long VisionClaude waits after you stop speaking before sending your message. Lower values feel snappier.\n\nFor a more natural free voice, download an Enhanced or Premium English voice in iOS Settings → Accessibility → Read & Speak (Spoken Content on older iOS) → Voices.")
+        }
+    }
+
+    private var ttsProviderName: String {
+        guard config.elevenLabsAPIKey.isEmpty else { return "ElevenLabs" }
+        switch SpeechManager.bestAppleVoice()?.quality {
+        case .premium: return "Apple (Premium)"
+        case .enhanced: return "Apple (Enhanced)"
+        default: return "Apple (Basic)"
         }
     }
 
@@ -790,7 +799,7 @@ struct RayBanInstructionsView: View {
                                 .foregroundStyle(accentColor)
                         }
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Meta Ray-Ban Setup")
+                            Text("Meta Glasses Setup")
                                 .font(.title2.bold())
                             Text("Developer Mode Configuration")
                                 .font(.subheadline)
@@ -803,7 +812,9 @@ struct RayBanInstructionsView: View {
 
                     // Prerequisites
                     sectionHeader("Prerequisites", icon: "checkmark.circle")
-                    bulletPoint("Meta Ray-Ban Smart Glasses or Ray-Ban Display glasses")
+                    bulletPoint("Ray-Ban Meta, Oakley Meta or Meta Ray-Ban Display glasses")
+                    bulletPoint("A verified account in the Meta Wearables Developer Center, linked to the Meta account you use in Meta AI")
+                    linkButton("Wearables Developer Center", url: "https://wearables.developer.meta.com/")
                     bulletPoint("Meta AI app installed on this iPhone")
                     bulletPoint("Glasses paired and connected via Meta AI app")
                     linkButton("Download Meta AI App", url: "https://apps.apple.com/app/meta-ai/id1662457680")
@@ -820,16 +831,16 @@ struct RayBanInstructionsView: View {
                     Divider()
 
                     sectionHeader("Step 2: Enable Developer Mode", icon: "wrench.and.screwdriver")
-                    stepView(5, "In the Meta AI app, go to:\nSettings → Your glasses → Developer Mode")
-                    stepView(6, "Toggle Developer Mode ON")
+                    stepView(5, "In the Meta AI app, go to:\nSettings → App Info, then tap the version number five times")
+                    stepView(6, "Turn on Developer Mode and tap Enable")
                     stepView(7, "Restart your glasses:\n• Hold the button for 15 seconds to power off\n• Press the button to power back on")
 
                     Divider()
 
                     sectionHeader("Step 3: Connect in VisionClaude", icon: "eyeglasses")
                     stepView(8, "Return to VisionClaude")
-                    stepView(9, "Go to Settings → Camera Source → select Meta Ray-Ban")
-                    stepView(10, "Tap \"Connect\" — VisionClaude will register with Meta AI")
+                    stepView(9, "Go to Settings → Camera Source → select Meta Glasses")
+                    stepView(10, "Tap \"Connect Glasses via Meta AI\" — VisionClaude will register with Meta AI")
                     stepView(11, "You may be redirected to the Meta AI app to approve the connection — tap Allow")
                     stepView(12, "Once connected, the camera feed from your glasses will appear in VisionClaude")
 
@@ -847,7 +858,7 @@ struct RayBanInstructionsView: View {
                 }
                 .padding(20)
             }
-            .navigationTitle("Ray-Ban Setup")
+            .navigationTitle("Glasses Setup")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

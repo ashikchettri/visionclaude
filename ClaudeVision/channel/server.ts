@@ -151,7 +151,7 @@ const mcp = new Server(
       experimental: { 'claude/channel': {} },
     },
     instructions: [
-      'VisionClaude bridges an iOS app with camera, voice, and Meta Ray-Ban glasses.',
+      'VisionClaude bridges an iOS app with camera, voice, and Meta smart glasses.',
       '',
       'Messages arrive as <channel source="visionclaude" ...>.',
       'If the tag has a file_path attribute, Read that file — it is an image from the phone camera or glasses.',
