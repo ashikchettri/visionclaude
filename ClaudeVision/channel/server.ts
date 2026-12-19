@@ -21,9 +21,9 @@ import {
   ListToolsRequestSchema,
   CallToolRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js'
-import { readFileSync, writeFileSync, mkdirSync, statSync, copyFileSync, existsSync } from 'fs'
+import { readFileSync, writeFileSync, mkdirSync, statSync, copyFileSync, existsSync, realpathSync, constants } from 'fs'
 import { homedir, networkInterfaces } from 'os'
-import { join, extname, basename } from 'path'
+import { join, extname, basename, dirname } from 'path'
 import type { ServerWebSocket } from 'bun'
 
 // ── Config ──────────────────────────────────────────────────────────────────
@@ -32,6 +32,7 @@ const STATE_DIR = join(homedir(), '.claude', 'channels', 'visionclaude')
 const INBOX_DIR = join(STATE_DIR, 'inbox')    // images from phone
 const OUTBOX_DIR = join(STATE_DIR, 'outbox')  // files from Claude
 const ENV_FILE = join(STATE_DIR, '.env')
+const NOTES_DIR = process.env.VISIONCLAUDE_NOTES_DIR ?? join(homedir(), 'Documents', 'VisionClaude Notes')
 
 // Load .env for ElevenLabs key
 try {
@@ -142,6 +143,44 @@ async function generateTTS(text: string): Promise<string | undefined> {
   }
 }
 
+// ── Notes ───────────────────────────────────────────────────────────────────
+// This tool runs without an approval prompt, so it only ever creates new files in
+// NOTES_DIR and only accepts photos that came from the phone.
+const PHOTO_TYPES = ['.jpg', '.jpeg', '.png', '.heic', '.webp']
+
+function saveNote(title: string, text: string, photoPath?: string): string {
+  if (!text?.trim()) throw new Error('note text is empty')
+
+  let photo: string | undefined
+  if (photoPath) {
+    photo = realpathSync(photoPath)
+    if (dirname(photo) !== realpathSync(INBOX_DIR) || !PHOTO_TYPES.includes(extname(photo).toLowerCase())) {
+      throw new Error('photo_path must be a photo received from the phone')
+    }
+  }
+
+  const now = new Date()
+  const two = (n: number) => String(n).padStart(2, '0')
+  const day = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`
+  const time = `${two(now.getHours())}:${two(now.getMinutes())}`
+  const heading = (title ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Note'
+  const safe = heading.replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 60) || 'Note'
+
+  mkdirSync(NOTES_DIR, { recursive: true })
+  for (let n = 1; n <= 100; n++) {
+    const name = `${day} ${time.replace(':', '.')} ${safe}${n > 1 ? ` ${n}` : ''}`
+    const file = join(NOTES_DIR, `${name}.md`)
+    const photoName = photo ? `${name}${extname(photo).toLowerCase()}` : undefined
+    if (existsSync(file) || (photoName && existsSync(join(NOTES_DIR, photoName)))) continue
+    // Copy the photo first, so a note never points to a missing picture
+    if (photo && photoName) copyFileSync(photo, join(NOTES_DIR, photoName), constants.COPYFILE_EXCL)
+    const picture = photoName ? `\n![Photo](<${photoName}>)\n` : ''
+    writeFileSync(file, `# ${heading}\n\n${day} ${time}\n\n${text.trim()}\n${picture}`, { flag: 'wx' })
+    return file
+  }
+  throw new Error('too many notes with this title in the same minute')
+}
+
 // ── MCP Channel Server ──────────────────────────────────────────────────────
 const mcp = new Server(
   { name: 'visionclaude', version: '1.0.0' },
@@ -162,6 +201,12 @@ const mcp = new Server(
       '- Use proper nouns: "silver MacBook Pro" not "a laptop", "iPhone 15 Pro" not "a phone".',
       '- Note spatial relationships: "to the left of", "behind the", "on top of".',
       '- Be conversational — the user is wearing glasses or holding a phone, speak naturally.',
+      '',
+      'NOTES:',
+      '- When the user says "remember this", "take a note", "save this" or similar, call save_note.',
+      '- Pass the file_path from that same message as photo_path, if it has one. Never use an older photo.',
+      '- In the text, record what the user said plus the useful details visible in the photo (names, numbers, prices, dates). Do not guess unreadable text.',
+      '- Then use the reply tool to confirm in one short sentence what was saved. If save_note fails, say so.',
       '',
       'Reply ONLY through the reply tool — your transcript output never reaches the iOS app.',
       'Keep replies concise (1-3 sentences) for voice responses unless asked for detail.',
@@ -198,6 +243,19 @@ mcp.setRequestHandler(ListToolsRequestSchema, async () => ({
         required: ['message_id', 'text'],
       },
     },
+    {
+      name: 'save_note',
+      description: 'Save a dated note, with an optional photo from the phone or glasses, to the VisionClaude Notes folder on this Mac. Use when the user asks to remember, note or save something.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: 'Short title, a few words' },
+          text: { type: 'string', description: 'The note itself' },
+          photo_path: { type: 'string', description: 'The file_path attribute of the message being saved (optional)' },
+        },
+        required: ['title', 'text'],
+      },
+    },
   ],
 }))
 
@@ -232,6 +290,12 @@ mcp.setRequestHandler(CallToolRequestSchema, async req => {
       case 'edit_message': {
         broadcast({ type: 'reply', id: args.message_id as string, text: args.text as string })
         return { content: [{ type: 'text', text: 'ok' }] }
+      }
+
+      case 'save_note': {
+        const file = saveNote(args.title as string, args.text as string, args.photo_path as string | undefined)
+        log(`📝 note saved: ${basename(file)}`)
+        return { content: [{ type: 'text', text: `saved ${file}` }] }
       }
 
       default:
