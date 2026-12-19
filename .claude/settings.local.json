@@ -4,6 +4,7 @@
       "mcp__visionclaude__reply",
       "mcp__visionclaude__edit_message",
       "mcp__visionclaude__save_note",
+      "mcp__visionclaude__search_notes",
       "Read(~/.claude/channels/visionclaude/inbox/**)"
     ]
   },
