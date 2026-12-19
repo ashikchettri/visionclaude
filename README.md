@@ -30,7 +30,7 @@
 
 ---
 
-**VisionClaude** turns your iPhone or Meta Ray-Ban Smart Glasses into Claude's eyes and ears. Your phone connects directly to your Claude Code session — speak naturally, and Claude sees what you see, responds with voice, and uses ALL your MCP tools and skills.
+**VisionClaude** turns your iPhone or Meta smart glasses into Claude's eyes and ears. Your phone connects directly to your Claude Code session — speak naturally, and Claude sees what you see, responds with voice, and uses ALL your MCP tools and skills.
 
 ```
 iPhone/Glasses  ──→  Channel Plugin  ──→  Claude Code (Opus)
@@ -68,6 +68,17 @@ The interactive installer handles dependencies, API keys, and Xcode project gene
 
 ### Step 2: Start the Channel
 
+From the repository folder, run:
+
+```bash
+./start.sh
+```
+
+It checks that everything is installed, shows the host and port for your phone, and notifies you when the server is up. Claude's replies are sent without asking; other actions follow your normal permission settings.
+
+<details>
+<summary>Use VisionClaude from a different project</summary>
+
 Add VisionClaude as an MCP server in your project's `.mcp.json`:
 
 ```json
@@ -86,6 +97,8 @@ Then launch Claude Code with the channel enabled:
 ```bash
 claude --dangerously-load-development-channels "server:visionclaude"
 ```
+
+</details>
 
 ### Step 3: Get Your Token
 
@@ -119,7 +132,7 @@ Point your camera at something and say *"What am I looking at?"* — Claude desc
 
 ### Vision
 - **iPhone camera** — 1920x1080 (1080p) @ 30fps, continuous autofocus
-- **Meta Ray-Ban glasses** — 1280x720 (720p) @ 30fps via DAT SDK
+- **Meta glasses** — 1280x720 (720p) @ 30fps via DAT SDK
 - High-performance `CADisplayLink` renderer (smooth video, not snapshots)
 - 85% JPEG quality for accurate text/brand/object identification
 
@@ -226,16 +239,19 @@ Restart the gateway after changes: `lsof -ti:18790 | xargs kill -9 && npm start`
 
 ---
 
-## Meta Ray-Ban Glasses
+## Meta Glasses
 
-1. Install **Meta AI** app → pair glasses via Bluetooth
-2. **Developer Mode**: Meta AI → Settings → your glasses → Developer Mode → ON
-3. Restart glasses (hold button 15s to power off, press to power on)
-4. Register at [developers.meta.com](https://developers.meta.com): Create app → Wearables → iOS config (Team ID + Bundle ID `com.claudevision.app`) → create version → assign to release channel
-5. In VisionClaude: Settings → **Connect Glasses via Meta AI** → Approve
-6. Switch camera source to **Meta Ray-Ban**
+Works with Ray-Ban Meta, Oakley Meta and Meta Ray-Ban Display glasses. Tested with Oakley Meta HSTN.
 
-The DAT SDK is included via SPM from [facebook/meta-wearables-dat-ios](https://github.com/facebook/meta-wearables-dat-ios).
+1. Install the **Meta AI** app and pair your glasses. Keep the app and glasses software up to date ([required versions](https://wearables.developer.meta.com/docs/develop/dat/version-dependencies/))
+2. In the [Wearables Developer Center](https://wearables.developer.meta.com/), verify your identity, then go to Team → Members → **Connect** and link the Meta account you use in Meta AI
+3. **Developer Mode**: Meta AI → Settings → App Info → tap the version number five times → turn on Developer Mode
+4. In VisionClaude: Settings → **Connect Glasses via Meta AI** → Approve
+5. Switch camera source to **Meta Glasses**
+
+Developer Mode needs no Meta app ID. To distribute the app, create a project in the Developer Center and set the `META_APP_ID` and `CLIENT_TOKEN` build settings.
+
+The DAT SDK is included via SPM from [meta/meta-wearables-dat-ios](https://github.com/meta/meta-wearables-dat-ios).
 
 By using the Wearables Device Access Toolkit, you agree to the [Meta Wearables Developer Terms](https://wearables.developer.meta.com/terms) and [Acceptable Use Policy](https://wearables.developer.meta.com/acceptable-use-policy).
 
