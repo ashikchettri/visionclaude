@@ -101,7 +101,8 @@ class RayBanManager: NSObject, ObservableObject, FrameSource {
     // MARK: - FrameSource Implementation
 
     func start() throws {
-        guard !isRunning else { return }
+        // Also skip while a session is still starting, e.g. when the phone reconnects to the Mac
+        guard !isRunning, sessionTask == nil else { return }
         stop()
 
         // Re-check registration state directly from SDK
@@ -112,9 +113,8 @@ class RayBanManager: NSObject, ObservableObject, FrameSource {
         }
 
         guard isRegistered else {
-            print("[RayBan] Not registered (state: \(currentState)) — starting registration first")
+            print("[RayBan] Not registered (state: \(currentState))")
             connectionStatus = .error("Tap 'Connect Glasses' in Settings to register with Meta AI first")
-            Task { await register() }
             return
         }
 
@@ -142,6 +142,9 @@ class RayBanManager: NSObject, ObservableObject, FrameSource {
             }
             guard !Task.isCancelled else { return }
             await self?.runSession(selector: selector)
+            // A cancelled task has already been replaced by stop()
+            guard !Task.isCancelled else { return }
+            self?.sessionTask = nil
         }
     }
 
@@ -234,10 +237,16 @@ class RayBanManager: NSObject, ObservableObject, FrameSource {
                     self.isRunning = true
                     self.connectionStatus = .connected
                 case .stopped:
+                    let wasRunning = self.isRunning
                     self.isRunning = false
                     self.clearFrames()
-                    if case .error = self.connectionStatus { break }
-                    self.connectionStatus = .disconnected
+                    // End the session with its stream, so the next start() begins afresh
+                    if case .error = self.connectionStatus {
+                        session.stop()
+                    } else {
+                        self.connectionStatus = .disconnected
+                        if wasRunning { session.stop() }
+                    }
                 default:
                     self.connectionStatus = .connecting
                 }
