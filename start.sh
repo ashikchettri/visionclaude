@@ -63,9 +63,9 @@ echo "A notification will tell you whether the server started."
   notify "The server did not start. Type /mcp in Claude to see why."
 ) >/dev/null 2>&1 &
 
-# Only replying, saving notes and reading received images skip the approval prompt.
+# Only replying, saving or searching notes and reading received images skip the approval prompt.
 exec claude "$@" \
   --dangerously-load-development-channels "server:visionclaude" \
   --allowedTools "mcp__visionclaude__reply" "mcp__visionclaude__edit_message" \
-  "mcp__visionclaude__save_note" \
+  "mcp__visionclaude__save_note" "mcp__visionclaude__search_notes" \
   "Read(~/.claude/channels/visionclaude/inbox/**)"
