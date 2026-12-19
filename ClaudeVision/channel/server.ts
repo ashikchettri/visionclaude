@@ -21,7 +21,7 @@ import {
   ListToolsRequestSchema,
   CallToolRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js'
-import { readFileSync, writeFileSync, mkdirSync, statSync, copyFileSync, existsSync, realpathSync, readdirSync, lstatSync, constants } from 'fs'
+import { readFileSync, writeFileSync, mkdirSync, statSync, copyFileSync, existsSync, realpathSync, readdirSync, lstatSync, unlinkSync, constants } from 'fs'
 import { homedir, networkInterfaces } from 'os'
 import { join, extname, basename, dirname } from 'path'
 import type { ServerWebSocket } from 'bun'
@@ -141,6 +141,30 @@ async function generateTTS(text: string): Promise<string | undefined> {
     log(`TTS error: ${e}`)
     return undefined
   }
+}
+
+// ── Photo clean-up ──────────────────────────────────────────────────────────
+// Deletes only photos this server saved (recognised by their exact name format).
+// Saved notes keep their own copy in NOTES_DIR.
+const PHOTO_MAX_AGE_DAYS = 7
+
+function cleanOldPhotos(): void {
+  if (!existsSync(INBOX_DIR)) return
+  const cutoff = Date.now() - PHOTO_MAX_AGE_DAYS * 24 * 60 * 60 * 1000
+  let removed = 0
+  for (const name of readdirSync(INBOX_DIR)) {
+    if (!/^\d{13}-(iphone|rayban)\.(jpe?g|png|heic|webp)$/.test(name)) continue
+    const path = join(INBOX_DIR, name)
+    try {
+      const info = lstatSync(path)
+      if (!info.isFile() || info.mtimeMs > cutoff) continue
+      unlinkSync(path)
+      removed++
+    } catch (e) {
+      log(`could not remove old photo ${name}: ${e}`)
+    }
+  }
+  if (removed) log(`🧹 removed ${removed} photo(s) older than ${PHOTO_MAX_AGE_DAYS} days`)
 }
 
 // ── Notes ───────────────────────────────────────────────────────────────────
@@ -657,6 +681,8 @@ log(``)
 log(`   🔐 Channel Token: ${CHANNEL_TOKEN}`)
 log(`   Dashboard:  http://localhost:${PORT}`)
 log(`   Enter token in iOS app → Settings → Channel Token`)
+
+cleanOldPhotos()
 
 // Auto-open dashboard in default browser
 Bun.spawn(['open', `http://localhost:${PORT}`], { stdout: 'ignore', stderr: 'ignore' })

@@ -130,6 +130,8 @@ Point your camera at something and say *"What am I looking at?"* — Claude desc
 
 Look at something and say *"Remember this"* or *"Take a note: the blue one was $40"*. Claude saves a dated Markdown note, with the photo, in `~/Documents/VisionClaude Notes`. Ask *"What did I note about the blue chair?"* or *"What did I save yesterday?"* to hear them again. Notes are only ever added, never changed or deleted. Set `VISIONCLAUDE_NOTES_DIR` to use a different folder.
 
+Photos sent to Claude are kept in `~/.claude/channels/visionclaude/inbox` and deleted after 7 days, when the server next starts. Photos saved with a note are kept.
+
 ---
 
 ## Features
