@@ -34,8 +34,13 @@ class SessionViewModel: ObservableObject {
     }
 
     // Frame sources
-    @Published var activeFrameSource: FrameSourceType = .iPhone {
-        didSet { switchFrameSource() }
+    private static let useGlassesKey = "useGlassesCamera"
+    @Published var activeFrameSource: FrameSourceType =
+        UserDefaults.standard.bool(forKey: SessionViewModel.useGlassesKey) ? .rayBan : .iPhone {
+        didSet {
+            UserDefaults.standard.set(activeFrameSource == .rayBan, forKey: Self.useGlassesKey)
+            switchFrameSource()
+        }
     }
     @Published var frameSourceStatus: FrameSourceStatus = .disconnected
     @Published var rayBanFrame: UIImage?
@@ -76,6 +81,17 @@ class SessionViewModel: ObservableObject {
             .sink { [weak self] status in
                 guard let self, self.activeFrameSource == .rayBan else { return }
                 self.frameSourceStatus = status
+            }
+            .store(in: &cancellables)
+
+        // The SDK can confirm registration after the app has connected, so start the glasses then
+        rayBanManager.$isRegistered
+            .removeDuplicates()
+            .filter { $0 }
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self, self.isConnected, self.activeFrameSource == .rayBan else { return }
+                self.startActiveFrameSource()
             }
             .store(in: &cancellables)
 
@@ -125,6 +141,7 @@ class SessionViewModel: ObservableObject {
                     self.state = .idle
                     self.errorMessage = nil
                     try? AudioSessionManager.shared.configureForVoiceChat()
+                    if self.activeFrameSource == .rayBan { self.retryGlassesMicRouting() }
                     self.startActiveFrameSource()
                 }
             }
@@ -228,13 +245,7 @@ class SessionViewModel: ObservableObject {
         if activeFrameSource == .rayBan {
             // Reconfigure audio session for Bluetooth, then route mic
             try? AudioSessionManager.shared.configureForVoiceChat()
-            // Retry mic routing after DAT SDK has had time to set up streaming
-            // The SDK may reset the audio route when it starts
-            for delay in [0.5, 1.5, 3.0] {
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                    AudioSessionManager.shared.routeToBluetoothMicIfAvailable()
-                }
-            }
+            retryGlassesMicRouting()
             if isConnected && !speechManager.isListening {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
                     self?.startListening()
@@ -242,6 +253,15 @@ class SessionViewModel: ObservableObject {
             }
         }
         startActiveFrameSource()
+    }
+
+    /// The DAT SDK may reset the audio route when streaming starts, so route the mic again afterwards.
+    private func retryGlassesMicRouting() {
+        for delay in [0.5, 1.5, 3.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                AudioSessionManager.shared.routeToBluetoothMicIfAvailable()
+            }
+        }
     }
 
     private func startActiveFrameSource() {
