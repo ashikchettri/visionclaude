@@ -37,6 +37,16 @@ struct VisionMode: Identifiable, Codable, Equatable {
         isBuiltIn: true
     )
 
+    static let readTranslate = VisionMode(
+        id: "read_translate",
+        name: "Read & Translate",
+        icon: "character.bubble.fill",
+        color: "#14B8A6",
+        systemPrompt: "You read and translate signs, menus, labels and other text the user is looking at. Your reply is spoken aloud, so always answer in plain English sentences without lists or symbols. Start with the text that matters most, such as warnings, directions, prices, or the item the user asked about. If the text is not in English, name the language and give the English meaning; say the original words only if asked or if they are a name. For long text, give a short summary and offer to read the rest. If any text is blurry, cut off or too small, say which part you cannot read and suggest moving closer. Never guess at unreadable words, prices, allergens or dosages.",
+        quickActions: ["Translate this", "Read this to me", "What does this sign say?", "What's on this menu?"],
+        isBuiltIn: true
+    )
+
     static let mechanic = VisionMode(
         id: "mechanic",
         name: "Mechanic",
@@ -118,6 +128,6 @@ struct VisionMode: Identifiable, Codable, Equatable {
     )
 
     static let builtInModes: [VisionMode] = [
-        general, mechanic, hvac, plumber, electrician, qrScanner, inventory, safetyInspector, documentReader
+        general, readTranslate, mechanic, hvac, plumber, electrician, qrScanner, inventory, safetyInspector, documentReader
     ]
 }
