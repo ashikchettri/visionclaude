@@ -58,6 +58,10 @@ class SessionViewModel: ObservableObject {
     let rayBanManager = RayBanManager()
     private var cancellables = Set<AnyCancellable>()
 
+    // How long to wait for Claude before accepting another question
+    private static let replyTimeout: TimeInterval = 60
+    private var replyTimeoutTask: Task<Void, Never>?
+
     init(config: ClaudeConfig = ClaudeConfig.load()) {
         self.config = config
         self.bridge = ClaudeBridge(config: config)
@@ -100,6 +104,20 @@ class SessionViewModel: ObservableObject {
             .receive(on: RunLoop.main)
             .assign(to: &$isConnected)
 
+        // The answer may never arrive if the connection drops, so stop waiting for it
+        bridge.$isConnected
+            .removeDuplicates()
+            .filter { !$0 }
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self, self.isProcessing else { return }
+                self.stopWaitingForReply()
+                self.state = .idle
+                self.errorMessage = "The connection to your Mac dropped. Ask again once it reconnects."
+                self.speechManager.speak("I lost the connection to your Mac. Please ask again in a moment.")
+            }
+            .store(in: &cancellables)
+
         bridge.$mode
             .receive(on: RunLoop.main)
             .assign(to: &$connectionMode)
@@ -114,7 +132,10 @@ class SessionViewModel: ObservableObject {
                 guard let self else { return }
 
                 self.transcript.append(TranscriptMessage(role: .assistant, text: text))
-                self.isProcessing = false
+                self.stopWaitingForReply()
+                self.errorMessage = nil
+                // A late answer can arrive while listening again; don't let the mic hear it
+                if self.speechManager.isListening { self.speechManager.stopListening() }
 
                 if let audioUrl, let url = URL(string: audioUrl) {
                     // Play TTS audio from channel server
@@ -223,6 +244,7 @@ class SessionViewModel: ObservableObject {
     }
 
     func disconnect() {
+        stopWaitingForReply()
         speechManager.stopListening()
         speechManager.stopSpeaking()
         cameraManager.stop()
@@ -347,8 +369,18 @@ class SessionViewModel: ObservableObject {
     }
 
     private func handleUserSpeech(_ text: String) async {
-        guard !isProcessing else { return }
+        guard !isProcessing else {
+            errorMessage = "Still waiting for the last answer."
+            return
+        }
+        if bridge.mode == .channel && !bridge.isConnected {
+            state = .idle
+            errorMessage = "Not connected to your Mac, so that question wasn't sent."
+            speechManager.speak("I'm not connected to your Mac, so that wasn't sent.")
+            return
+        }
         isProcessing = true
+        if bridge.mode == .channel { startReplyTimeout() }
 
         transcript.append(TranscriptMessage(role: .user, text: text))
         currentTranscription = ""
@@ -406,6 +438,27 @@ class SessionViewModel: ObservableObject {
             }
             isProcessing = false
         }
+    }
+
+    private func startReplyTimeout() {
+        replyTimeoutTask?.cancel()
+        replyTimeoutTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.replyTimeout))
+            guard !Task.isCancelled, let self, self.isProcessing else { return }
+            print("[Session] No reply after \(Int(Self.replyTimeout))s, accepting questions again")
+            self.stopWaitingForReply()
+            // A late answer is still shown and spoken
+            self.errorMessage = "No answer yet. Check whether Claude needs your approval on the Mac, or ask again."
+            self.state = .speaking
+            self.speechManager.speak("I haven't had an answer yet. You can ask again.")
+            self.observeSpeechCompletion()
+        }
+    }
+
+    private func stopWaitingForReply() {
+        replyTimeoutTask?.cancel()
+        replyTimeoutTask = nil
+        isProcessing = false
     }
 
     private func observeSpeechCompletion() {
